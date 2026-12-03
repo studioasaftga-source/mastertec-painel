@@ -212,6 +212,7 @@ export default function DetalhesOrdem() {
   const [mostrarAtribuicao, setMostrarAtribuicao] = useState(false)
   const [tecnicoSelecionado, setTecnicoSelecionado] = useState('')
   const [descontoPercentual, setDescontoPercentual] = useState('0')
+  const [comissaoPercentual, setComissaoPercentual] = useState('0')
   const [tipoCompetenciaComissao, setTipoCompetenciaComissao] = useState<'entrada' | 'manual'>('entrada')
   const [mesCompetenciaManual, setMesCompetenciaManual] = useState(() => mesAtualParaCompetenciaCuiaba())
   const competenciaInicializadaRef = useRef<string | null>(null)
@@ -266,9 +267,9 @@ export default function DetalhesOrdem() {
   }, [servicosLiquidosEdicao, totaisEdicao.pecas])
 
   const comissaoEdicao = useMemo(() => {
-    const percentual = Number(ordem?.percentual_comissao ?? 0)
+    const percentual = converterValorNumerico(comissaoPercentual)
     return (servicosLiquidosEdicao * percentual) / 100
-  }, [ordem?.percentual_comissao, servicosLiquidosEdicao])
+  }, [comissaoPercentual, servicosLiquidosEdicao])
 
   const totalTarefas = useMemo(() => {
     return tarefas.reduce((total, tarefa) => total + totalDaTarefa(tarefa), 0)
@@ -474,6 +475,7 @@ export default function DetalhesOrdem() {
 
     setLinhas(linhasAtuais)
     setDescontoPercentual(valorParaInput(ordem.percentual_desconto ?? 0))
+    setComissaoPercentual(valorParaInput(ordem.percentual_comissao ?? 0))
     setNovaDescricao('')
     setNovaQuantidade('1')
     setNovoValor('')
@@ -485,6 +487,7 @@ export default function DetalhesOrdem() {
     setModoEdicao(false)
     setLinhas([])
     setDescontoPercentual('0')
+    setComissaoPercentual(valorParaInput(ordem?.percentual_comissao ?? 0))
     setNovaDescricao('')
     setNovaQuantidade('1')
     setNovoValor('')
@@ -574,6 +577,10 @@ export default function DetalhesOrdem() {
         .filter((linha) => linha.descricao || linha.numeroValor > 0)
 
       const descontoNumero = Math.min(100, Math.max(0, converterValorNumerico(descontoPercentual)))
+      const comissaoNumero = converterValorNumerico(comissaoPercentual)
+      if (!Number.isFinite(comissaoNumero) || comissaoNumero < 0 || comissaoNumero > 100) {
+        throw new Error('A comissão desta O.S. deve estar entre 0% e 100%.')
+      }
       const agora = new Date().toISOString()
       const idsMantidos = new Set<string>()
 
@@ -654,6 +661,7 @@ export default function DetalhesOrdem() {
         .update({
           status: statusDepoisDaEdicao,
           percentual_desconto: descontoNumero,
+          percentual_comissao: comissaoNumero,
           data_conclusao: ordem.data_conclusao || agora,
           updated_at: agora,
         })
@@ -667,6 +675,7 @@ export default function DetalhesOrdem() {
       setModoEdicao(false)
       setLinhas([])
       setDescontoPercentual('0')
+      setComissaoPercentual(valorParaInput(osAtualizada.percentual_comissao ?? 0))
       setNovaDescricao('')
       setNovaQuantidade('1')
       setNovoValor('')
@@ -1086,36 +1095,77 @@ export default function DetalhesOrdem() {
               <div
                 style={{
                   marginTop: 18,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 14,
-                  flexWrap: 'wrap',
-                  padding: 14,
-                  background: '#111',
-                  border: '1px solid #3c3c40',
-                  borderRadius: 10,
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                  gap: 12,
                 }}
               >
-                <div>
-                  <div style={{ color: '#fff', fontSize: 14, fontWeight: 900 }}>DESCONTO NO SERVIÇO</div>
-                  <div style={{ color: '#777', fontSize: 11, marginTop: 4 }}>
-                    O desconto reduz somente os serviços e a comissão é calculada sobre o valor líquido.
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 14,
+                    flexWrap: 'wrap',
+                    padding: 14,
+                    background: '#111',
+                    border: '1px solid #3c3c40',
+                    borderRadius: 10,
+                  }}
+                >
+                  <div>
+                    <div style={{ color: '#fff', fontSize: 14, fontWeight: 900 }}>DESCONTO NO SERVIÇO</div>
+                    <div style={{ color: '#777', fontSize: 11, marginTop: 4 }}>
+                      O desconto reduz somente os serviços e a comissão é calculada sobre o valor líquido.
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      inputMode="decimal"
+                      value={descontoPercentual}
+                      onChange={(event) => setDescontoPercentual(event.target.value)}
+                      style={{ ...campoInput, width: 110, textAlign: 'right' }}
+                    />
+                    <strong style={{ fontSize: 16 }}>%</strong>
                   </div>
                 </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    inputMode="decimal"
-                    value={descontoPercentual}
-                    onChange={(event) => setDescontoPercentual(event.target.value)}
-                    style={{ ...campoInput, width: 110, textAlign: 'right' }}
-                  />
-                  <strong style={{ fontSize: 16 }}>%</strong>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 14,
+                    flexWrap: 'wrap',
+                    padding: 14,
+                    background: '#111',
+                    border: '1px solid #66343a',
+                    borderRadius: 10,
+                  }}
+                >
+                  <div>
+                    <div style={{ color: '#fff', fontSize: 14, fontWeight: 900 }}>COMISSÃO DESTA O.S.</div>
+                    <div style={{ color: '#aaa', fontSize: 11, marginTop: 4 }}>
+                      Altera somente esta O.S.; o percentual padrão do técnico permanece igual.
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      inputMode="decimal"
+                      aria-label="Percentual de comissão desta O.S."
+                      value={comissaoPercentual}
+                      onChange={(event) => setComissaoPercentual(event.target.value)}
+                      style={{ ...campoInput, width: 110, textAlign: 'right' }}
+                    />
+                    <strong style={{ fontSize: 16 }}>%</strong>
+                  </div>
                 </div>
               </div>
             )}
@@ -1132,7 +1182,7 @@ export default function DetalhesOrdem() {
                     <strong style={{ color: '#fbbf24' }}>-{formatarMoeda(valorDescontoEdicao)}</strong>
                   </div>
                   <div>
-                    <span style={resumoLabel}>COMISSÃO ({Number(ordem?.percentual_comissao ?? 0).toFixed(2).replace('.', ',')}%)</span>
+                    <span style={resumoLabel}>COMISSÃO ({converterValorNumerico(comissaoPercentual).toFixed(2).replace('.', ',')}%)</span>
                     <strong style={{ color: '#ff4b55' }}>{formatarMoeda(comissaoEdicao)}</strong>
                   </div>
                   <div style={resumoTotal}>
