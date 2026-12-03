@@ -6,6 +6,8 @@ interface OrdemServico {
   id: string
   empresa_id: string | null
   entrada_id: string | null
+  cliente_id: string | null
+  veiculo_id: string | null
   responsavel_id: string | null
   numero: number | null
   titulo: string | null
@@ -85,6 +87,8 @@ const camposOS = `
   id,
   empresa_id,
   entrada_id,
+  cliente_id,
+  veiculo_id,
   responsavel_id,
   numero,
   titulo,
@@ -349,7 +353,7 @@ export default function DetalhesOrdem() {
       }
       setOrdem(os)
 
-      const [entradaResult, tarefasResult] = await Promise.all([
+      const [entradaResult, clienteResult, veiculoResult, tarefasResult] = await Promise.all([
         os.entrada_id
           ? supabase
               .from('entradas_veiculos')
@@ -371,6 +375,12 @@ export default function DetalhesOrdem() {
               `)
               .eq('id', os.entrada_id)
               .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+        !os.entrada_id && os.cliente_id
+          ? supabase.from('clientes').select('nome, telefone').eq('id', os.cliente_id).maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+        !os.entrada_id && os.veiculo_id
+          ? supabase.from('veiculos').select('placa, modelo, ano').eq('id', os.veiculo_id).maybeSingle()
           : Promise.resolve({ data: null, error: null }),
         supabase
           .from('os_tarefas')
@@ -397,15 +407,34 @@ export default function DetalhesOrdem() {
           .order('created_at', { ascending: true }),
       ])
 
-      if (entradaResult.error) {
-        console.error('Erro ao carregar entrada:', entradaResult.error)
-      }
+      if (entradaResult.error) console.error('Erro ao carregar entrada:', entradaResult.error)
+      if (clienteResult.error) console.error('Erro ao carregar cliente da O.S. direta:', clienteResult.error)
+      if (veiculoResult.error) console.error('Erro ao carregar veículo da O.S. direta:', veiculoResult.error)
+      if (tarefasResult.error) console.error('Erro ao carregar tarefas:', tarefasResult.error)
 
-      if (tarefasResult.error) {
-        console.error('Erro ao carregar tarefas:', tarefasResult.error)
-      }
+      const clienteDireto = clienteResult.data as { nome: string | null; telefone: string | null } | null
+      const veiculoDireto = veiculoResult.data as { placa: string | null; modelo: string | null; ano: number | null } | null
+      const entradaDireta: EntradaVeiculo | null =
+        !os.entrada_id && (clienteDireto || veiculoDireto)
+          ? {
+              id: '',
+              placa: veiculoDireto?.placa ?? null,
+              ano: veiculoDireto?.ano ?? null,
+              modelo: veiculoDireto?.modelo ?? null,
+              cliente_nome: clienteDireto?.nome ?? null,
+              telefone: clienteDireto?.telefone ?? null,
+              foto_url: null,
+              foto_url_2: null,
+              criado_em: null,
+              tipo_entrada: os.veiculo_id ? 'veiculo' : 'peca',
+              tipo_peca: null,
+              descricao_peca: null,
+              observacao: os.observacoes,
+              frota: null,
+            }
+          : null
 
-      setEntrada((entradaResult.data as EntradaVeiculo | null) ?? null)
+      setEntrada((entradaResult.data as EntradaVeiculo | null) ?? entradaDireta)
       setTarefas((tarefasResult.data ?? []) as Tarefa[])
 
       await Promise.all([
@@ -893,6 +922,15 @@ export default function DetalhesOrdem() {
               <InfoItem titulo="Entrada" valor={formatarData(entrada?.criado_em || ordem.data_entrada)} />
               <InfoItem titulo="Técnico" valor={responsavel?.nome || 'Não atribuído'} />
             </div>
+
+            {!ordem.entrada_id && ordem.descricao && (
+              <div style={{ marginTop: 15, background: '#111', border: '1px solid #29292d', borderRadius: 10, padding: 14 }}>
+                <div style={labelSecao}>SOLICITAÇÃO / DESCRIÇÃO DA O.S.</div>
+                <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                  {ordem.descricao}
+                </div>
+              </div>
+            )}
 
             {(entrada?.observacao || ordem.observacoes) && (
               <div style={{ marginTop: 15, background: '#111', border: '1px solid #29292d', borderRadius: 10, padding: 14 }}>

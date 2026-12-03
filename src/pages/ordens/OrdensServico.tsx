@@ -967,7 +967,9 @@ export default function OrdensServico() {
 
       tipo === 'peca' ||
 
-      tipo === 'peça'
+      tipo === 'peça' ||
+
+      (!os.entrada_id && (os.titulo || '').toLocaleLowerCase('pt-BR').includes('peça'))
 
     )
 
@@ -988,13 +990,10 @@ export default function OrdensServico() {
 
 
     if (!entrada) {
-
-      return formatarVeiculo(
-
-        os,
-
-      )
-
+      if (ehPeca(os)) {
+        return (os.titulo || 'PEÇA').replace(/^O\.S\. DIRETA\s*-\s*/i, '').trim()
+      }
+      return formatarVeiculo(os)
     }
 
 
@@ -1116,9 +1115,8 @@ export default function OrdensServico() {
 
 
     if (!entrada) {
-
-      return 'O.S.'
-
+      if (ehPeca(os)) return 'PEÇA'
+      return os.veiculo_id ? 'VEÍCULO' : 'O.S.'
     }
 
 
